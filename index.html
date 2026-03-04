@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+    <title>Iconic AR Pro | v7.0</title>
+    
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils"></script>
+
+    <style>
+        :root { --p: #00d2ff; --s: #6c5ce7; --bg: #08080c; --glass: rgba(15, 15, 25, 0.8); }
+        * { box-sizing: border-box; font-family: 'Segoe UI', Roboto, sans-serif; }
+        body { margin: 0; background: var(--bg); color: #e0e0e0; overflow: hidden; }
+        
+        #camera-layer { position: fixed; inset: 0; z-index: 1; }
+        canvas { width: 100%; height: 100%; transform: scaleX(-1); object-fit: cover; }
+        video { display: none; }
+
+        /* Modern Arayüz */
+        .app-container { position: relative; width: 100vw; height: 100vh; z-index: 10; pointer-events: none; }
+        .screen { position: absolute; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center; padding: 30px; background: radial-gradient(circle at top right, #1a1a2e, #08080c); pointer-events: auto; }
+        .screen.active { display: flex; animation: fadeIn 0.4s ease-out; }
+
+        .glass-card { background: var(--glass); backdrop-filter: blur(20px); padding: 40px; border-radius: 30px; border: 1px solid rgba(0, 210, 255, 0.2); width: 100%; max-width: 420px; box-shadow: 0 25px 50px rgba(0,0,0,0.5); text-align: center; }
+
+        h2 { font-weight: 800; letter-spacing: -1px; margin-bottom: 5px; color: #fff; }
+        input { width: 100%; padding: 18px; margin: 12px 0; border-radius: 15px; border: none; background: rgba(255,255,255,0.05); color: white; border: 1px solid rgba(255,255,255,0.1); }
+        button { width: 100%; padding: 18px; background: linear-gradient(135deg, var(--p), var(--s)); color: white; border: none; border-radius: 15px; font-weight: 700; cursor: pointer; margin-top: 20px; text-transform: uppercase; letter-spacing: 1px; }
+
+        /* Yeni Nesil İkonlu Seçici */
+        .head-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 15px; margin: 25px 0; }
+        .head-item { background: rgba(255,255,255,0.03); padding: 20px; border-radius: 20px; cursor: pointer; border: 1px solid rgba(255,255,255,0.1); transition: 0.3s; text-align: center; }
+        .head-item.active { border-color: var(--p); background: rgba(0,210,255,0.15); box-shadow: 0 0 20px rgba(0,210,255,0.2); }
+        
+        /* Profesyonel İkon Tasarımı */
+        .icon-container { width: 40px; height: 40px; margin: 0 auto 10px; display: flex; align-items: center; justify-content: center; }
+        .icon { width: 100%; height: 100%; fill: #888; transition: 0.3s; }
+        .head-item.active .icon { fill: var(--p); }
+
+        /* AR Kamera HUD */
+        .hud-stats { position: absolute; top: 30px; left: 30px; pointer-events: none; }
+        .stat-badge { background: rgba(0,0,0,0.8); padding: 10px 20px; border-radius: 12px; border-left: 4px solid var(--p); font-size: 11px; font-weight: bold; }
+
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+    </style>
+</head>
+<body>
+
+    <div class="app-container">
+        <div class="screen active" id="scr-signup">
+            <div class="glass-card">
+                <h2>✦ CREATE ACCOUNT</h2>
+                <p style="font-size: 13px; opacity: 0.6; margin-bottom: 20px;">Güvenli giriş protokolü</p>
+                <input type="text" placeholder="Kullanıcı Adı">
+                <input type="password" placeholder="Parola">
+                <button onclick="showScreen('scr-signup', 'scr-avatar')">INITIALIZE PROFILE</button>
+            </div>
+        </div>
+
+        <div class="screen" id="scr-avatar">
+            <div class="glass-card">
+                <h2>🎭 AR HEAD OVERLAY</h2>
+                <p style="font-size: 12px; opacity: 0.5;">Fiziksel kafa modelinizi seçin</p>
+                <div class="head-grid">
+                    <div class="head-item active" onclick="setH('cyber', this)">
+                        <div class="icon-container">
+                            <svg class="icon" viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm-1-13h2v6h-2zm0 8h2v2h-2z"/></svg>
+                        </div>
+                        CYBER OPS
+                    </div>
+                    <div class="head-item" onclick="setH('gold', this)">
+                        <div class="icon-container">
+                            <svg class="icon" viewBox="0 0 24 24"><path d="M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zm0 10.99h7c-.53 4.12-3.28 7.79-7 8.94V12H5V6.3l7-3.11v8.8z"/></svg>
+                        </div>
+                        SPARTAN
+                    </div>
+                    <div class="head-item" onclick="setH('scream', this)">
+                        <div class="icon-container">
+                            <svg class="icon" viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm-1-13h2v6h-2zm0 8h2v2h-2z"/></svg>
+                        </div>
+                        GHOSTFACE
+                    </div>
+                    <div class="head-item" onclick="setH('luffy', this)">
+                        <div class="icon-container">
+                            <svg class="icon" viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2zm-1 14.5a.5.5 0 0 1-.5-.5v-1a.5.5 0 0 1 .5-.5h1a.5.5 0 0 1 .5.5v1a.5.5 0 0 1-.5.5h-1zm.5-3.5a1.5 1.5 0 0 1-1.5-1.5V7.5a1.5 1.5 0 0 1 3 0v4A1.5 1.5 0 0 1 11.5 13z"/></svg>
+                        </div>
+                        LUFFY
+                    </div>
+                </div>
+                <button onclick="initARCamera()">ACTIVATE SENSORS</button>
+            </div>
+        </div>
+
+        <div id="camera-layer">
+            <video id="input_video" playsinline></video>
+            <canvas id="output_canvas"></canvas>
+            <div class="hud-stats">
+                <div class="stat-badge">SYSTEM: <span style="color:var(--p)">SCANNING...</span></div>
+                <div class="stat-badge" style="margin-top:10px;">BIO-SYNC: <span style="color:var(--a)">100%</span></div>
+            </div>
+        </div>
+    </div>
+
+<script>
+    let currentHead = 'cyber';
+    const videoElement = document.getElementById('input_video');
+    const canvasElement = document.getElementById('output_canvas');
+    const canvasCtx = canvasElement.getContext('2d');
+
+    function showScreen(curr, next) {
+        document.getElementById(curr).classList.remove('active');
+        document.getElementById(next).classList.add('active');
+    }
+
+    function setH(h, el) {
+        currentHead = h;
+        document.querySelectorAll('.head-item').forEach(i => i.classList.remove('active'));
+        el.classList.add('active');
+    }
+
+    async function initARCamera() {
+        document.getElementById('scr-avatar').classList.remove('active');
+        document.getElementById('camera-layer').style.display = 'block';
+
+        const faceMesh = new FaceMesh({
+            locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/${file}`
+        });
+
+        faceMesh.setOptions({
+            maxNumFaces: 1,
+            refineLandmarks: true, // Göz bebeği ve dudak detayları için
+            minDetectionConfidence: 0.5,
+            minTrackingConfidence: 0.5
+        });
+
+        faceMesh.onResults((results) => {
+            canvasCtx.save();
+            canvasCtx.clearRect(0, 0, canvasElement.width, canvasElement.height);
+            canvasCtx.drawImage(results.image, 0, 0, canvasElement.width, canvasElement.height);
+
+            if (results.multiFaceLandmarks && results.multiFaceLandmarks[0]) {
+                const points = results.multiFaceLandmarks[0];
+                renderRealHead(canvasCtx, points, canvasElement.width, canvasElement.height);
+            }
+            canvasCtx.restore();
+        });
+
+        const camera = new Camera(videoElement, {
+            onFrame: async () => {
+                canvasElement.width = videoElement.videoWidth;
+                canvasElement.height = videoElement.videoHeight;
+                await faceMesh.send({image: videoElement});
+            },
+            width: 1280, height: 720
+        });
+        camera.start();
+    }
+
+    function renderRealHead(ctx, points, w, h) {
+        // Yüz Merkezi, Boyutu ve Açısı
+        const nose = points[1];
+        const leftFace = points[234];
+        const rightFace = points[454];
+        const topFace = points[10];
+        const bottomFace = points[152];
+
+        const width = Math.abs(rightFace.x - leftFace.x) * w * 1.35;
+        const height = Math.abs(bottomFace.y - topFace.y) * h * 1.4;
+        const x = nose.x * w;
+        const y = nose.y * h;
+
+        // Kafa Eğimi (Dinamik Açı)
+        const roll = Math.atan2(rightFace.y - leftFace.y, rightFace.x - leftFace.x);
+        
+        // Mimik Verileri (Ağız ve Göz)
+        const mouthOpen = Math.abs(points[13].y - points[14].y) * h;
+
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(roll);
+
+        // Seçilen Kafa Modelini Çiz (Basitleştirilmiş Fiziksel Çizim)
+        if (currentHead === 'cyber') {
+            drawCyberHead(ctx, width, height);
+        } else if (currentHead === 'gold') {
+            drawSpartanHead(ctx, width, height);
+        } else if (currentHead === 'scream') {
+            drawGhostfaceHead(ctx, width, height, mouthOpen);
+        } else if (currentHead === 'luffy') {
+            drawLuffyHead(ctx, width, height);
+        }
+
+        ctx.restore();
+    }
+
+    // Basitleştirilmiş Fiziksel Kafa Çizim Modelleri
+    function drawCyberHead(ctx, w, h) {
+        ctx.fillStyle = "#1a1a2e";
+        ctx.beginPath();
+        ctx.roundRect(-w/2, -h/2, w, h, 20);
+        ctx.fill();
+        ctx.strokeStyle = "#00d2ff"; ctx.lineWidth = 3;
+        ctx.stroke();
+    }
+
+    function drawSpartanHead(ctx, w, h) {
+        ctx.fillStyle = "#d4af37";
+        ctx.beginPath();
+        ctx.moveTo(0, -h/1.5); ctx.lineTo(w/2, h/2); ctx.lineTo(-w/2, h/2);
+        ctx.closePath(); ctx.fill();
+        ctx.fillStyle = "red"; ctx.fillRect(-w/8, -h/1.5, w/4, h/4);
+    }
+
+    function drawGhostfaceHead(ctx, w, h, mouth) {
+        ctx.fillStyle = "white";
+        ctx.beginPath(); ctx.ellipse(0, 0, w/2.2, h/1.8, 0, 0, Math.PI*2); ctx.fill();
+        ctx.fillStyle = "black";
+        // Uzayan Çığlık Ağzı (Mimik Takibi)
+        ctx.beginPath(); ctx.ellipse(0, h/4, w/6, (h/4) + mouth, 0, 0, Math.PI*2); ctx.fill();
+        // Gözler
+        ctx.beginPath(); ctx.ellipse(-w/5, -h/6, w/8, h/5, 0.2, 0, Math.PI*2); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(w/5, -h/6, w/8, h/5, -0.2, 0, Math.PI*2); ctx.fill();
+    }
+
+    function drawLuffyHead(ctx, w, h) {
+        // İkonik Hasır Şapka (Derinlik ve Perspektif)
+        ctx.fillStyle = "#e5c07b"; ctx.fillRect(-w/1.5, -h/1.5, w*1.3, h/4);
+        ctx.fillStyle = "red"; ctx.fillRect(-w/1.5, -h/1.7, w*1.3, h/10);
+        
+        ctx.fillStyle = "#f3d5b5"; // Yüz Rengi
+        ctx.beginPath(); ctx.ellipse(0, 0, w/2, h/2, 0, 0, Math.PI*2); ctx.fill();
+        ctx.strokeStyle = "black"; ctx.strokeRect(-w/4, h/4, w/2, 5);
+    }
+</script>
+</body>
+</html>
